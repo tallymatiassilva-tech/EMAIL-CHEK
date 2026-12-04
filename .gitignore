@@ -1,0 +1,85 @@
+# ============================================================
+# AMBIENTE PYTHON
+# ============================================================
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# ============================================================
+# DADOS E BANCO (gerados, nunca versionar)
+# ============================================================
+data/
+*.db
+*.db-journal
+*.sqlite3
+
+# ============================================================
+# PASTAS DE TRABALHO E BACKUP
+# ============================================================
+_backups/
+backups/
+_lixeira/
+_quarentena/
+_candidatos/
+_duplicados_pasta/
+_vinculo_temp/
+_vinculo_temp_lote/
+_teste_corpo/
+cd/
+logs/
+
+# ============================================================
+# FERRAMENTA EXTERNA
+# ============================================================
+Tesseract-OCR/
+
+# ============================================================
+# SAIDAS: PLANILHAS, CSV, CACHE, LOGS
+# ============================================================
+*.xlsx
+*.xls
+*.csv
+cache_*.json
+texto_*.txt
+*.log
+
+# ============================================================
+# COPIAS E BACKUPS DE CODIGO
+# ============================================================
+*.bak
+*_BACKUP_*.py
+*_antes_*.py
+
+# ============================================================
+# SEGREDOS
+# ============================================================
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+
+# ============================================================
+# AUXILIARES DESTA LIMPEZA
+# ============================================================
+_gitignore_antigo.txt
+_tracked_antes.txt
+backups/
+_lixeira/
+_quarentena/
+_candidatos/
+_duplicados_pasta/
+_vinculo_temp/
+_vinculo_temp_lote/
+_teste_corpo/
+logs/
+cd/
+Tesseract-OCR/
+ui/
+*.log
+*.db
+*.bak
+*_BACKUP_*.py
