@@ -98,6 +98,8 @@ COLUNAS = [
     ("data_pagamento_jadlog", "Data Pgto Jadlog", 16),
     ("valor_reembolso_cliente", "Reembolso Cliente", 18),
     ("data_reembolso_cliente", "Data Reembolso", 15),
+    ("instituicao_comprovante", "Instituicao", 20),
+    ("layout_comprovante", "Layout", 14),
     ("dias_reembolso", "Dias", 8),
     ("status", "Status", 24),
     ("score", "Score", 8),

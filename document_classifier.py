@@ -539,3 +539,75 @@ def classificar(caminho: Path, texto: str | None = None) -> tuple[str, float]:
         sinais_por_tipo[melhor],
     )
     return melhor, confianca
+
+
+# === PATCH FATURA (adapta) =================================================
+# Fatura da Jadlog nao e comprovante de pagamento. Este bloco roda antes da
+# classificacao original e devolve tipo desconhecido quando o texto tem
+# sinais de invoice, evitando que a fatura seja gravada como comprovante
+# do cliente em caminho_comp_cliente.
+import re as _re_fatura
+
+_FATURA_FORTE = _re_fatura.compile(
+    r"invoice\s+jadlog"
+    r"|n[\u00ba\u00b0o]?\s*da\s*fatura"
+    r"|fatura\s+interna"
+    r"|presta[c\u00e7][a\u00e3]o\s+de\s+servi[c\u00e7]os\s+de\s+transp",
+    _re_fatura.I,
+)
+_FATURA_FRACA = _re_fatura.compile(
+    r"data\s+venc\.?"
+    r"|imposto\s+sobre\s+venda"
+    r"|subtotal"
+    r"|as\s+contas\s+atrasadas",
+    _re_fatura.I,
+)
+_TIPO_FATURA = "DOCUMENTO_DESCONHECIDO"
+
+
+def _parece_fatura(t):
+    if not t:
+        return False
+    n = _re_fatura.sub(r"\s+", " ", t).lower()
+    if _FATURA_FORTE.search(n):
+        return True
+    if "jadlog" not in n:
+        return False
+    return len(set(_FATURA_FRACA.findall(n))) >= 2
+
+
+def _texto_do_pdf(caminho):
+    """Texto para DETECCAO. Nao e repassado ao classificador original."""
+    try:
+        try:
+            import pymupdf as _pm
+        except ImportError:
+            import fitz as _pm
+        with _pm.open(caminho) as d:
+            return "\n".join(p.get_text() for p in d)
+    except Exception:
+        return ""
+
+
+_classificar_sem_patch = classificar
+
+
+def classificar(caminho, texto=None):
+    """Wrapper: fatura nunca sai como comprovante do cliente.
+
+    O argumento `texto` e repassado EXATAMENTE como recebido. Passar ""
+    no lugar de None desligaria o fallback de OCR do classificador
+    original e faria imagem perder a classificacao que ja funcionava.
+    """
+    deteccao = texto if texto else _texto_do_pdf(caminho)
+    try:
+        if _parece_fatura(deteccao):
+            return (_TIPO_FATURA, 0.0)
+    except Exception:
+        pass
+    if texto is None:
+        return _classificar_sem_patch(caminho)
+    return _classificar_sem_patch(caminho, texto)
+
+# === fim do patch ==========================================================
+

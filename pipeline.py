@@ -1057,6 +1057,209 @@ def _avisar_guias_conflitantes(remessa, documentos):
         )
 
 
+# ---------------------------------------------------------------- v8 instituicao
+# Instituicao do comprovante de REEMBOLSO DO CLIENTE.
+#
+# Regra calibrada contra 234 comprovantes reais. Em layouts com os blocos
+# "dados do pagador" e "dados do recebedor", o campo "instituicao"
+# pertence ao RECEBEDOR - e o recebedor e a Jadlog, que recebe no Banco do
+# Brasil. Usar esse campo rotulava 30 clientes de outros bancos como BB.
+# Por isso a busca fica restrita ao bloco do pagador.
+import re as _re_inst
+
+_INS_MARCA_PAG = ("dados do pagador", "dados de quem esta pagando",
+                  "dados de quem está pagando", "quem pagou", "pagador pagador")
+_INS_MARCA_REC = ("dados do recebedor", "dados de quem esta recebendo",
+                  "dados de quem está recebendo", "dados de quem recebe",
+                  "quem recebeu", "recebedor recebedor")
+_INS_MARCA_ORG = ("origem e destino",)
+_INS_TETO = 520
+_INS_JANELA = 40
+_INS_FOLGA = 20
+
+# Assinatura do EMISSOR do comprovante = banco do cliente.
+_INS_ITAU = (r"4090\s*1685", r"www\.itau\.com\.br", r"0800\s*570\s*0011")
+
+_INS_BANCOS = (
+    ("ITAU", (r"4090\s*1685", r"www\.itau\.com\.br", r"ita[uú]\s*unibanco",
+              r"\bbco\s+ita[uú]", r"banco\s+ita[uú]")),
+    ("BANCO_DO_BRASIL", (r"entre\s+contas\s+correntes\s+bb", r"bb\s*tecnologia",
+                         r"banco\s+do\s+brasil", r"\bbco\s+do\s+brasil")),
+    ("CAIXA", (r"caixa\s+econ[oô]mica",)),
+    ("BRADESCO", (r"bradesco",)),
+    ("SANTANDER", (r"santander",)),
+    ("NUBANK", (r"nubank", r"nu\s+pagamentos")),
+    ("INTER", (r"banco\s+inter", r"\bbco\s+inter",
+               r"3003\s*4070", r"0800\s*940\s*7772")),
+    ("C6", (r"\bc6\s*bank\b",)),
+    ("PICPAY", (r"picpay",)),
+    ("MERCADO_PAGO", (r"mercado\s+pago",)),
+    ("SICOOB", (r"sicoob",)),
+    ("SICREDI", (r"sicredi",)),
+    ("VIACREDI", (r"viacredi",)),
+    ("CRESOL", (r"cresol",)),
+    ("UNICRED", (r"unicred",)),
+    ("BANRISUL", (r"banrisul",)),
+    ("SAFRA", (r"\bsafra\b",)),
+)
+
+_INS_LAYOUT = (("pix", r"\bpix\b"),
+               ("entre_contas", r"entre\s+contas"),
+               ("ted", r"\bted\b"),
+               ("doc", r"\bdoc\b"),
+               ("transferencia", r"transfer[eê]ncia"))
+
+_INS_FATURA = _re_inst.compile(
+    r"invoice\s+jadlog|n[ºo°]\s*da\s*fatura"
+    r"|presta[cç][aã]o\s+de\s+servi[cç]os\s+de\s+transp"
+)
+
+
+def _ins_ancoras(t):
+    """Posicoes logo APOS cada marcador, com sobrepostos agrupados.
+
+    O layout da Caixa repete o marcador ("pagador pagador pagador"). Sem
+    agrupar, a segunda ocorrencia virava fim do bloco e o bloco nascia
+    vazio - foi o que fez CAIXA zerar em versoes anteriores.
+    """
+    raw = []
+    for marca, tipo in ([(m, "pag") for m in _INS_MARCA_PAG]
+                        + [(m, "rec") for m in _INS_MARCA_REC]
+                        + [(m, "org") for m in _INS_MARCA_ORG]):
+        i = 0
+        while True:
+            p = t.find(marca, i)
+            if p < 0:
+                break
+            raw.append((p, tipo, len(marca)))
+            i = p + 1
+    if not raw:
+        return []
+    raw.sort(key=lambda x: x[0])
+    out, i = [], 0
+    while i < len(raw):
+        j = i
+        while (j + 1 < len(raw) and raw[j + 1][1] == raw[j][1]
+               and raw[j + 1][0] - raw[j][0] <= _INS_JANELA):
+            j += 1
+        out.append((raw[j][0] + raw[j][2], raw[j][1]))
+        i = j + 1
+    return sorted(out)
+
+
+def _ins_bloco(t, tipo):
+    """Trecho do bloco pedido, ate a proxima ancora."""
+    anc = _ins_ancoras(t)
+    alvo = [p for p, k in anc if k == tipo]
+    if not alvo:
+        return ""
+    p = alvo[0]
+    fim = next((q for q, _ in anc if q > p + _INS_FOLGA), len(t))
+    return t[p:min(fim, p + _INS_TETO)]
+
+
+def _ins_bancos(texto):
+    """Bancos presentes, com a posicao do primeiro match de cada um."""
+    achados = []
+    for nome, pats in _INS_BANCOS:
+        for pat in pats:
+            m = _re_inst.search(pat, texto)
+            if m:
+                achados.append((nome, m.start()))
+                break
+    return sorted(achados, key=lambda x: x[1])
+
+
+def _ins_por_rotulo(texto):
+    """Banco declarado logo depois da palavra 'instituicao'.
+
+    E o campo do banco do pagador quando o documento o nomeia.
+    """
+    m = _re_inst.search(r"institui[cç][aã]o", texto)
+    if not m:
+        return None
+    achados = _ins_bancos(texto[m.end():])
+    if not achados or achados[0][1] > 80:
+        return None
+    return achados[0][0]
+
+
+def _ins_detectar(t):
+    """Instituicao do BANCO DO CLIENTE, ou None."""
+    # 1. emissor do comprovante: assinatura exclusiva do Itau
+    for pat in _INS_ITAU:
+        if _re_inst.search(pat, t):
+            return "ITAU"
+
+    pag = _ins_bloco(t, "pag")
+    if pag:
+        nome = _ins_por_rotulo(pag)
+        if nome:
+            return nome
+        achados = _ins_bancos(pag)
+        if achados:
+            return achados[0][0]
+
+    org = _ins_bloco(t, "org")
+    if org:
+        nome = _ins_por_rotulo(org)
+        if nome:
+            return nome
+        achados = _ins_bancos(org)
+        if achados:
+            return achados[0][0]
+
+    if _re_inst.search(r"entre\s+contas\s+correntes\s+bb", t):
+        return "BANCO_DO_BRASIL"
+
+    rodape = _ins_bancos(t[-420:])
+    if len(rodape) == 1:
+        return rodape[0][0]
+
+    rec = _ins_bloco(t, "rec")
+    resto = t.replace(rec, " ") if rec else t
+    if pag:
+        resto = resto.replace(pag, " ")
+    achados = _ins_bancos(resto)
+    if achados:
+        return achados[0][0]
+
+    cabecalho = _ins_bancos(t[:220])
+    if len(cabecalho) == 1:
+        return cabecalho[0][0]
+
+    if _re_inst.search(r"via\s+sispag", t):
+        return "BANCO_DO_BRASIL"
+    return None
+
+
+def _instituicao_e_layout(texto):
+    """(instituicao, layout) do comprovante do cliente.
+
+    Leitura apenas. Nao decide status, nao gera pendencia, nao bloqueia
+    remessa. Serve para a planilha mostrar de qual banco o cliente pagou.
+    """
+    t = _re_inst.sub(r"\s+", " ", (texto or "")).strip().lower()
+
+    if len(t) < 40:
+        # Sem texto: comprovante escaneado. Nao e falha de leitura, e PDF
+        # sem camada de texto.
+        return "NAO INFORMADO - ESCANEADO", "indefinido"
+
+    if _INS_FATURA.search(t):
+        # Fatura emitida pela Jadlog nao e comprovante de pagamento.
+        return "FATURA DA JADLOG", "fatura"
+
+    instituicao = _ins_detectar(t) or "NAO INFORMADO"
+
+    layout = "indefinido"
+    for nome, pat in _INS_LAYOUT:
+        if _re_inst.search(pat, t):
+            layout = nome
+            break
+    return instituicao, layout
+
+
 def _montar_registro(remessa: str, documentos: list[dict], conferencia: dict) -> dict:
     """Monta o dicionário que vai para o banco."""
     # v6 - a guia e o comprovante do cliente sao escolhidos por
@@ -1121,6 +1324,16 @@ def _montar_registro(remessa: str, documentos: list[dict], conferencia: dict) ->
         registro["valor_reembolso_cliente"] = c.get("valor_reembolso")
         registro["data_reembolso_cliente"] = c.get("data_reembolso")
         registro["cnpj_comprovante"] = c.get("cnpj_pagador")
+        # v8 - instituicao e layout do comprovante do CLIENTE.
+        # Leitura apenas: nao decide status, nao gera pendencia.
+        registro["instituicao_comprovante"], registro["layout_comprovante"] = (
+            _instituicao_e_layout(c.get("texto") or "")
+        )
+        # v8 - instituicao e layout do comprovante do CLIENTE.
+        # Leitura apenas: nao decide status, nao gera pendencia.
+        registro["instituicao_comprovante"], registro["layout_comprovante"] = (
+            _instituicao_e_layout(c.get("texto") or "")
+        )
 
     # Comparação de CNPJ feita aqui, não só no persistence.
     # O resultado é informativo: vai para a planilha, não decide nada.
