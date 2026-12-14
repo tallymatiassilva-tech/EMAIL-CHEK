@@ -78,8 +78,11 @@ _teste_corpo/
 logs/
 cd/
 Tesseract-OCR/
-ui/
 *.log
 *.db
 *.bak
 *_BACKUP_*.py
+
+# ui e codigo, nao dado
+!ui/
+!ui/**
