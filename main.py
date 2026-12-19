@@ -48,7 +48,19 @@ from config import (
 
 st.set_page_config(page_title="Reembolsos Jadlog", page_icon="📦", layout="wide")
 
-TELAS = ["1. Entrada", "2. Pendências", "3. Consulta", "4. Manutenção"]
+
+# >>> tela baixas
+def _tela_baixas():
+    """Tela gerada de telas/baixas.json pelo criar_tela.py."""
+    try:
+        from telas import renderizar
+    except Exception as e:
+        st.error("Nao consegui carregar telas/: %s" % e)
+        return
+    renderizar("baixas")
+
+
+TELAS = ["1. Entrada", "2. Pendências", "3. Consulta", "4. Manutenção", "5. Baixas"]
 
 CORES_ESTADO = {CAMPO_OK: "#1a7f37", CAMPO_BAIXA: "#bf8700", CAMPO_NAO_LIDO: "#cf222e"}
 TEXTO_ESTADO = {
@@ -135,6 +147,33 @@ def _badge_estado(estado: str) -> str:
 
 def _badge_tipo(tipo: str) -> str:
     return _badge(TIPOS_PENDENCIA.get(tipo, tipo), CORES_TIPO.get(tipo, "#6e7781"))
+
+
+def _num(v):
+    """Converte valor monetario em float. O banco grava valor como TEXTO.
+
+    "13,42"       -> 13.42
+    "1.342,00"    -> 1342.0
+    "R$ 1.342,00" -> 1342.0
+    None ou ""    -> 0.0
+
+    Sem isso, sum() comeca em 0 (int) e quebra ao somar str:
+    TypeError: unsupported operand type(s) for +: 'int' and 'str'
+    """
+    import re as _re
+    if v is None or v == "" or isinstance(v, bool):
+        return 0.0
+    if isinstance(v, (int, float)):
+        return float(v)
+    s = _re.sub(r"[R$\s]", "", str(v))
+    if "," in s and "." in s:
+        s = s.replace(".", "").replace(",", ".")
+    elif "," in s:
+        s = s.replace(",", ".")
+    try:
+        return float(s)
+    except (TypeError, ValueError):
+        return 0.0
 
 
 def _reais(valor) -> str:
@@ -659,7 +698,51 @@ def _detalhe(remessa: str):
         )
 
     st.divider()
-    _form_campos(remessa, row, manuais)
+    if "zoom_docs_valor" not in st.session_state:
+        st.session_state.zoom_docs_valor = 1.0
+
+    _zm, _zv, _zp, _zc = st.columns([1, 1, 1, 2])
+    if _zm.button("-", key="zoom_menos", help="Diminuir os documentos"):
+        st.session_state.zoom_docs_valor = max(
+            1.0, round(st.session_state.zoom_docs_valor - 0.5, 1))
+    if _zp.button("+", key="zoom_mais", help="Aumentar os documentos"):
+        st.session_state.zoom_docs_valor = min(
+            4.0, round(st.session_state.zoom_docs_valor + 0.5, 1))
+    _zv.markdown(
+        "**%d%%**" % int(round(st.session_state.zoom_docs_valor * 100)))
+    _docs_cheia = _zc.checkbox(
+        "Tela cheia",
+        key="docs_cheia",
+        help="Documentos acima dos campos, na largura toda.")
+    _zoom_docs = st.session_state.zoom_docs_valor
+
+    if _docs_cheia:
+        with st.expander("Documentos originais da remessa", expanded=True):
+            try:
+                from visualizador import mostrar_documentos
+
+                mostrar_documentos(remessa, colunas=1, zoom=_zoom_docs)
+            except Exception as _e:
+                st.warning("Visualizador indisponivel: %s" % _e)
+        st.divider()
+        _form_campos(remessa, row, manuais)
+    else:
+        _col_campos, _col_docs = st.columns([1, 1.4], gap="large")
+        with _col_campos:
+            _form_campos(remessa, row, manuais)
+        with _col_docs:
+            with st.expander("Documentos originais da remessa", expanded=True):
+                try:
+                    from visualizador import mostrar_documentos
+
+                    mostrar_documentos(remessa, colunas=2, zoom=_zoom_docs)
+                except Exception as _e:
+                    st.warning("Visualizador indisponivel: %s" % _e)
+
+    st.divider()
+    from registro import controle_baixa
+
+    controle_baixa(remessa, row)
 
     st.divider()
     col_a, col_b, col_c = st.columns([1, 1, 3])
@@ -684,9 +767,64 @@ def _detalhe(remessa: str):
             pipeline.limpar_campos_manuais(remessa)
             st.session_state.mensagem = ("success", "Marcação manual removida.")
             st.rerun()
+    _classificar_agrupado(remessa)
+
+
+def _classificar_agrupado(remessa: str):
+    """Classifica a remessa como pagamento agrupado, por decisao manual.
+
+    Marcado    -> PAGAMENTO_AGRUPADO_CONFERIDO, fora de STATUS_EM_REVISAO:
+                  a remessa sai das Pendencias.
+    Desmarcado -> PAGAMENTO_AGRUPADO, dentro de STATUS_EM_REVISAO:
+                  a remessa continua na fila, identificada como agrupada.
+
+    A decisao fica em campos_manuais['status_manual']. O botao
+    'Limpar marcacao manual' a remove, mas nao devolve o status anterior.
+    """
+    import json
+    from datetime import datetime
+
+    from config import Status
 
     st.divider()
-    _texto_pdfs(remessa)
+    st.caption("Classificacao manual de conciliacao")
+    conferido = st.checkbox(
+        "Ja conferido: retirar das pendencias",
+        value=True,
+        key="agrup_conf_%s" % remessa,
+    )
+    if not st.button(
+        "Pagamento agrupado",
+        key="agrup_btn_%s" % remessa,
+    ):
+        return
+
+    novo = Status.AGRUPADO_CONF if conferido else Status.AGRUPADO
+    try:
+        manuais = pipeline._ler_campos_manuais(remessa) or {}
+        manuais["status_manual"] = novo
+        with db.cursor() as cur:
+            cur.execute(
+                "UPDATE reembolsos SET status=?, campos_manuais=?, "
+                "data_atualizacao=? WHERE numero_remessa=?",
+                (
+                    novo,
+                    json.dumps(manuais, ensure_ascii=False, default=str),
+                    datetime.now().isoformat(timespec="seconds"),
+                    remessa,
+                ),
+            )
+    except Exception as e:
+        st.session_state.mensagem = (
+            "error", "Nao consegui classificar: %s" % e)
+        st.rerun()
+
+    st.session_state.remessa_aberta = None
+    st.session_state.mensagem = (
+        "success",
+        remessa + " classificada como " + novo + ".",
+    )
+    st.rerun()
 
 
 def _form_campos(remessa: str, row: dict, manuais: set):
@@ -797,6 +935,17 @@ def _tela_consulta():
         _layouts()
 
 
+    st.divider()
+    with st.expander("Painel ao vivo de todas as remessas", expanded=False):
+        from registro import painel_ao_vivo
+
+        painel_ao_vivo()
+
+    st.divider()
+    with st.expander("Planilha no Google Drive", expanded=False):
+        from planilha_drive import tela_planilha
+
+        tela_planilha()
 def _dashboard():
     try:
         registros = db.listar()
@@ -822,7 +971,7 @@ def _dashboard():
     c3.metric("Pendentes", total - conferidos)
     c4.metric(
         "Valor reembolsado",
-        _reais(sum(r.get("valor_reembolso_cliente") or 0 for r in registros)),
+        _reais(sum(_num(r.get("valor_reembolso_cliente")) for r in registros)),
     )
 
     dias = [
@@ -1006,9 +1155,8 @@ ROTAS = {
     "2. Pendências": _tela_pendencias,
     "3. Consulta": _tela_consulta,
     "4. Manutenção": _tela_manutencao,
+    "5. Baixas": _tela_baixas,
 }
-
-
 def main():
     with st.sidebar:
         st.title("📦 Reembolsos")
@@ -1041,3 +1189,11 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+# >>> telas geradas por criar_tela.py
+try:
+    from telas import registradas, renderizar as render_tela
+except Exception:
+    registradas = None
+    render_tela = None
+# <<< telas geradas

@@ -45,6 +45,23 @@ from config import (
 )
 from log_manager import get_logger
 
+# Aplica o caminho do Tesseract definido em config.
+# pytesseract sozinho procura tesseract.exe no PATH; se o programa
+# estiver fora dele, o OCR falha. Se a constante nao existir no
+# config, ou o arquivo nao estiver no disco, nada muda.
+try:
+    from config import TESSERACT_CMD as _TESSERACT_CMD_CFG
+except Exception:
+    _TESSERACT_CMD_CFG = None
+if _TESSERACT_CMD_CFG:
+    try:
+        from pathlib import Path as _TessPath
+        if _TessPath(_TESSERACT_CMD_CFG).is_file():
+            import pytesseract as _tess_pt
+            _tess_pt.pytesseract.tesseract_cmd = _TESSERACT_CMD_CFG
+    except Exception:
+        pass
+
 log = get_logger("ocr")
 
 _CACHE: dict[str, str] = {}

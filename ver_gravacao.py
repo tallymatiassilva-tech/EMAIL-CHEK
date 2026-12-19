@@ -1,85 +1,112 @@
-"""Onde o registro nasce e o que ele pode gravar.
+"""Mostra gravar(), do_banco() e o botao Gravar. Somente leitura.
 
-1. salvar_resultado completo (as 125 linhas).
-2. Todo INSERT INTO reembolsos do projeto, com o dict que monta a linha.
-3. O que a extracao devolve e que nenhuma coluna recebe.
-4. A remessa que tem autenticacao preenchida, para saber de onde veio.
-
-Somente leitura.
+PRECISO SABER
+  1. gravar() reescreve a aba inteira ou casa por chave?
+  2. do_banco() devolve df ou (df, chave)?
+  3. como o botao Gravar de telas/baixas.py chama o UPDATE?
+  4. de onde vem a credencial?
+  5. o template do criar_tela.py tem ponto de hook?
 """
-import inspect
+import ast
 import re
+import sys
 from pathlib import Path
 
-import database as db
-import persistence
-import pdf_reader
-from config import TipoDoc
+try:
+    sys.stdout.reconfigure(encoding="utf-8")
+except Exception:
+    pass
 
-print("=" * 78)
-print("1. salvar_resultado (completo)")
-print("=" * 78)
-print(inspect.getsource(persistence.salvar_resultado))
 
-print("=" * 78)
-print("2. ONDE O REGISTRO NASCE (INSERT INTO reembolsos)")
-print("=" * 78)
-for arq in sorted(Path(".").glob("*.py")):
-    if arq.name.startswith(("patch_", "ver_", "raiox_", "diagnos", "conferir",
-                            "ler_", "analisar_", "preparar_")):
-        continue
+def linha(c="="):
+    print(c * 74)
+
+
+def fonte(txt, nome):
     try:
-        linhas = arq.read_text(encoding="utf-8-sig", errors="ignore").splitlines()
-    except Exception:
-        continue
-    for i, linha in enumerate(linhas, 1):
-        if re.search(r"INSERT\s+(?:OR\s+\w+\s+)?INTO\s+reembolsos", linha, re.I):
-            print()
-            print("  %s  L%d" % (arq.name, i))
-            ini = max(0, i - 30)
-            fim = min(len(linhas), i + 8)
-            for j in range(ini, fim):
-                marca = ">>" if j == i - 1 else "  "
-                texto = linhas[j].rstrip()
-                if texto.strip():
-                    print("  %s %4d | %s" % (marca, j + 1, texto[:84]))
+        arvore = ast.parse(txt)
+    except SyntaxError as e:
+        return "  ERRO de sintaxe linha %s: %s" % (e.lineno, e.msg)
+    for n in arvore.body:
+        if isinstance(n, ast.FunctionDef) and n.name == nome:
+            seg = ast.get_source_segment(txt, n) or ""
+            return "  linha %d-%d\n%s" % (
+                n.lineno, n.end_lineno,
+                "\n".join("  | " + l for l in seg.splitlines()))
+    return "  nao encontrada"
+
+
+# ---------------------------------------------------------------- planilha
+p = Path("planilha_drive.py")
+print()
+linha()
+print("1. planilha_drive.py")
+linha()
+if p.is_file():
+    txt = p.read_text(encoding="utf-8-sig")
+    for nome in ("gravar", "do_banco", "_download_xlsx"):
+        print()
+        print("  --- def %s ---" % nome)
+        print(fonte(txt, nome))
+
+    print()
+    print("  --- credencial ---")
+    for padrao, desc in [
+        (r"st\.secrets", "Streamlit secrets"),
+        (r"os\.environ|getenv", "variavel de ambiente"),
+        (r"\.json", "arquivo json"),
+        (r"service_account", "service account"),
+        (r"gspread", "gspread"),
+        (r"googleapiclient|build\(", "google api client"),
+        (r"to_excel|ExcelWriter", "pandas excel"),
+        (r"values\.update|batch_update|append_row|update_cell", "escrita direta"),
+    ]:
+        achados = [k + 1 for k, l in enumerate(txt.splitlines())
+                   if re.search(padrao, l)]
+        print("     %-30s %s" % (desc, achados[:8] or "nao"))
+
+    tent = re.search(r"^ABA_PADRAO\s*=\s*(.+)$", txt, re.M)
+    print("     ABA_PADRAO = %s" % (tent.group(1).strip() if tent else "?"))
+else:
+    print("  ausente")
+
+# ---------------------------------------------------------------- baixas
+print()
+linha()
+print("2. telas/baixas.py  (o botao Gravar)")
+linha()
+b = Path("telas") / "baixas.py"
+if b.is_file():
+    txt = b.read_text(encoding="utf-8-sig")
+    print("  %d linhas" % len(txt.splitlines()))
+    for k, l in enumerate(txt.splitlines(), 1):
+        if re.search(r"button|Gravar|UPDATE|def |commit|success|st\.r", l):
+            print("  %4d | %s" % (k, l.strip()[:96]))
+else:
+    print("  ausente")
+
+# ---------------------------------------------------------------- template
+print()
+linha()
+print("3. criar_tela.py  (template: onde o botao nasce)")
+linha()
+c = Path("criar_tela.py")
+if c.is_file():
+    txt = c.read_text(encoding="utf-8-sig")
+    for k, l in enumerate(txt.splitlines(), 1):
+        if re.search(r"Gravar|UPDATE|def _gerar|TEMPLATE|apos|hook|st\.button", l):
+            print("  %4d | %s" % (k, l.strip()[:96]))
+else:
+    print("  ausente")
+
+# ---------------------------------------------------------------- export
+print()
+linha()
+print("4. export_excel.exportar()")
+linha()
+e = Path("export_excel.py")
+if e.is_file():
+    print(fonte(e.read_text(encoding="utf-8-sig"), "exportar"))
 
 print()
-print("=" * 78)
-print("3. CAMPOS EXTRAIDOS QUE NENHUMA COLUNA RECEBE")
-print("=" * 78)
-with db.cursor() as cur:
-    cur.execute("PRAGMA table_info(reembolsos)")
-    colunas = {r["name"] for r in cur.fetchall()}
-print("  colunas na tabela:", len(colunas))
-for campo in ("autenticacao", "id_transacao", "nome_pagador",
-              "numero_guia", "nosso_numero", "autenticacao_jadlog",
-              "nosso_numero_jadlog", "autenticacao_cliente",
-              "id_transacao_cliente"):
-    print("    %-24s coluna existe? %s" % (campo, campo in colunas))
-
-print()
-print("=" * 78)
-print("4. DE ONDE VEM O 1/943")
-print("=" * 78)
-with db.cursor() as cur:
-    cur.execute(
-        "SELECT numero_remessa, status, autenticacao_cliente, "
-        "autenticacao_jadlog, nosso_numero_jadlog FROM reembolsos "
-        "WHERE (autenticacao_cliente IS NOT NULL AND TRIM(autenticacao_cliente) <> '') "
-        "OR (autenticacao_jadlog IS NOT NULL AND TRIM(autenticacao_jadlog) <> '') "
-        "OR (nosso_numero_jadlog IS NOT NULL AND TRIM(nosso_numero_jadlog) <> '')"
-    )
-    for r in cur.fetchall():
-        print("  %-18s %-20s" % (r["numero_remessa"], r["status"]))
-        print("     autenticacao_cliente:", r["autenticacao_cliente"])
-        print("     autenticacao_jadlog :", r["autenticacao_jadlog"])
-        print("     nosso_numero_jadlog :", r["nosso_numero_jadlog"])
-        try:
-            hist = persistence.historico_remessa(r["numero_remessa"]) or []
-            for ev in hist:
-                print("     hist: %s -> %s | %s"
-                      % (ev.get("status_anterior"), ev.get("status_novo"),
-                         str(ev.get("motivo") or "")[:40]))
-        except Exception as e:
-            print("     historico indisponivel:", e)
+print("fim. nada foi alterado.")

@@ -1,0 +1,49 @@
+========================================================================
+PERFIL: app   |  nucleo calculado: 21
+========================================================================
+  MANTER  app.py                             52.8 KB
+  MANTER  backup.py                           2.7 KB
+  MANTER  conciliar_lotes.py                 11.2 KB
+  MANTER  conciliation_engine.py             25.2 KB
+  MANTER  config.py                           6.9 KB
+  MANTER  database.py                        16.5 KB
+  MANTER  document_classifier.py             20.8 KB
+  MANTER  excel_reader.py                     5.1 KB
+  MANTER  export_excel.py                    19.4 KB
+  MANTER  layout_cache.py                    13.8 KB
+  MANTER  log_manager.py                      3.5 KB
+  MANTER  ocr_engine.py                      15.6 KB
+  MANTER  outlook_reader.py                  28.5 KB
+  MANTER  pdf_reader.py                      61.8 KB
+  MANTER  persistence.py                     17.8 KB
+  MANTER  pipeline.py                        78.3 KB
+  MANTER  reprocessar.py                      2.4 KB
+  MANTER  reprocessar_fila.py                12.5 KB
+  MANTER  tela_revisar.py                    15.3 KB
+  MANTER  uf_dare.py                          2.1 KB
+  MANTER  utils.py                            4.0 KB
+
+RAIZES RETIRADAS DO NUCLEO (3):
+  --      main.py                          (nao estava no nucleo)
+  --      menu_console.py                  (nao estava no nucleo)
+  --      coletar.py                       (nao estava no nucleo)
+
+BACKUPS POR DATA (11) -> _arquivo/:
+  SAI     document_classifier_antes_pixcliente_20261203_113434.py
+  SAI     document_classifier_BACKUP_20261203_113423.py
+  SAI     document_classifier_BACKUP_20261204_111653.py
+  SAI     outlook_reader_antes_caminho_20261203_112510.py
+  SAI     outlook_reader_antes_corpo_20261203_112043.py
+  SAI     outlook_reader_antes_pixcliente_20261203_113434.py
+  SAI     outlook_reader_BACKUP_20261203_112032.py
+  SAI     outlook_reader_BACKUP_20261203_113423.py
+  SAI     outlook_reader_BACKUP_20261204_111653.py
+  SAI     pdf_reader_antes_extenso_20261203_120559.py
+  SAI     vincular_lote_antes_abs_20261203_115125.py
+
+RESUMO
+  ficam no projeto : 21 arquivos
+  vao para _arquivo: 334 arquivos
+
+  aplicar: separar_nucleo.py --aplicar com a mesma lista
+fim. nada foi movido.

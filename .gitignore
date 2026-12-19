@@ -56,3 +56,11 @@ _tracked_antes.txt
 # ui e codigo, nao dado
 !ui/
 !ui/**
+
+# arquivos quebrados, isolados
+_orfaos/
+
+# backups e logs: nao versionar
+*.bak
+*.bak_*
+*.log

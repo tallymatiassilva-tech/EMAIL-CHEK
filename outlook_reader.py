@@ -614,10 +614,16 @@ def _extrair_imagens_do_corpo(
             )
             continue
         sufixo = EXT_POR_MIME.get("image/" + formato, "." + formato)
+        chave = hashlib.sha256(bruto).hexdigest()
+        ja = hashes.get(chave)
+        if ja:
+            salvos.append(destino / ja)
+            continue
         alvo = _nome_livre(destino / ("corpo_imagem_%02d%s" % (n, sufixo)))
         try:
             alvo.write_bytes(bruto)
             salvos.append(alvo)
+            hashes[chave] = alvo.name
         except OSError as e:
             log.warning("Falha ao gravar %s: %s", alvo.name, e)
 

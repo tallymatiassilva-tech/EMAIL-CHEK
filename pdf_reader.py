@@ -1755,6 +1755,30 @@ def _extrair_comprovante_cliente(texto: str, rotulo_log: dict) -> dict:
             texto, rotulo_log, "data_reembolso"
         )
 
+    # Comprovante de Pix: data com mes por extenso ENTRE BARRAS,
+    # id_transacao e nome_pagador. Formato DD/MM/AAAA, igual ao banco.
+    if campos.get("data_reembolso") is None:
+        try:
+            from pix_mercadopago import data_extenso as _mp_data
+            _mp_val = _mp_data(texto)
+        except Exception:
+            _mp_val = None
+        if _mp_val:
+            campos["data_reembolso"] = _mp_val
+            rotulo_log["data_reembolso"] = "mes_por_extenso"
+    if not campos.get("id_transacao"):
+        try:
+            from pix_mercadopago import id_transacao as _mp_id
+            campos["id_transacao"] = _mp_id(texto)
+        except Exception:
+            pass
+    if not campos.get("nome_pagador"):
+        try:
+            from pix_mercadopago import nome_pagador as _mp_nome
+            campos["nome_pagador"] = _mp_nome(texto)
+        except Exception:
+            pass
+
     # Camada 1: por rótulo
     campos["cnpj_pagador"] = _buscar_cnpj_por_rotulo(
         texto, ROTULOS_CNPJ_PAGADOR, rotulo_log, "cnpj_pagador"

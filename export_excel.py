@@ -111,6 +111,9 @@ COLUNAS = [
     ("autenticacao_jadlog", "Autenticação Jadlog", 22),
     ("nosso_numero_jadlog", "Nosso Número Jadlog", 34),
     ("pagamento", "PAGAMENTO", 16),
+    ('baixa_em', 'Baixa em', 12),
+    ('baixa_protocolo', 'Protocolo Baixa', 18),
+    ('baixa_obs', 'Observacao Baixa', 30),
 ]
 
 # Colunas que contem data (recebem number_format dd/mm/yyyy)

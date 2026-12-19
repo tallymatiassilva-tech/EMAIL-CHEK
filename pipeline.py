@@ -72,6 +72,24 @@ from document_classifier import classificar
 from log_manager import get_logger
 from pdf_reader import extrair_por_tipo
 
+# Comparacao de data tolerante: aceita DD/MM/YYYY e ISO.
+# As datas ficam gravadas como texto DD/MM/YYYY, o que faz "05/01/2027"
+# aparecer como MENOR que "20/12/2026" numa comparacao de string.
+def _dt(valor):
+    """datetime de um valor de data, ou None."""
+    if not valor:
+        return None
+    s = str(valor).strip()
+    if not s:
+        return None
+    for fmt in ("%d/%m/%Y", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(s[:10], fmt)
+        except ValueError:
+            continue
+    return None
+
+
 log = get_logger("pipeline")
 
 # Gravacao de layout desligada: o acervo crescia sem efeito pratico, porque
@@ -2199,7 +2217,8 @@ def _pendencias_de_divergencia(registro: dict) -> list[dict]:
 
     data_pg = registro.get("data_pagamento_jadlog")
     data_reemb = registro.get("data_reembolso_cliente")
-    if data_pg and data_reemb and data_reemb < data_pg:
+    _pg, _rb = _dt(data_pg), _dt(data_reemb)
+    if _pg and _rb and _rb < _pg:
         pendencias.append(
             _pendencia(
                 remessa,
@@ -2350,7 +2369,8 @@ def _divergencias_legiveis(registro: dict) -> list[str]:
 
     data_pg = registro.get("data_pagamento_jadlog")
     data_reemb = registro.get("data_reembolso_cliente")
-    if data_pg and data_reemb and data_reemb < data_pg:
+    _pg, _rb = _dt(data_pg), _dt(data_reemb)
+    if _pg and _rb and _rb < _pg:
         textos.append(
             f"Data do reembolso ({data_reemb}) anterior à data do pagamento ({data_pg})."
         )

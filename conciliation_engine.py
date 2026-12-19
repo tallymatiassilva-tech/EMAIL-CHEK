@@ -47,10 +47,29 @@ Se a função de busca por CNPJ não existir no database, o motor cai para
 uma consulta direta na tabela. Sem isso, o lado cliente nunca rodaria.
 """
 
+from datetime import datetime
 from itertools import combinations
 
 from config import MAX_COMBINACOES, SCORE_PESOS, TOLERANCIA_VALOR, Status, TipoDoc
 from log_manager import get_logger
+
+# Comparacao de data tolerante: aceita DD/MM/YYYY e ISO.
+# As datas ficam gravadas como texto DD/MM/YYYY, o que faz "05/01/2027"
+# aparecer como MENOR que "20/12/2026" numa comparacao de string.
+def _dt(valor):
+    """datetime de um valor de data, ou None."""
+    if not valor:
+        return None
+    s = str(valor).strip()
+    if not s:
+        return None
+    for fmt in ("%d/%m/%Y", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(s[:10], fmt)
+        except ValueError:
+            continue
+    return None
+
 
 log = get_logger("conciliation")
 
@@ -206,7 +225,8 @@ def calcular_score(
     # Data: reembolso >= pagamento Jadlog
     dj = (comp_jadlog or {}).get("data_pagamento_jadlog")
     dc = (comp_cliente or {}).get("data_reembolso")
-    if dj and dc and dc >= dj:
+    _dj, _dc = _dt(dj), _dt(dc)
+    if _dj and _dc and _dc >= _dj:
         detalhe["data"] = SCORE_PESOS["data"]
 
     return sum(detalhe.values()), detalhe
@@ -325,7 +345,7 @@ def _ordenar_fifo(reembolsos: list[dict]) -> list[dict]:
     return sorted(
         reembolsos,
         key=lambda r: (
-            r.get("data_pagamento_jadlog") or "9999-12-31",
+            _dt(r.get("data_pagamento_jadlog")) or datetime.max,
             r.get("id") or 0,
         ),
     )

@@ -1,0 +1,54 @@
+{
+  "id": "baixas",
+  "titulo": "Baixas registradas",
+  "icone": "✅",
+  "ordem": 30,
+  "descricao": "Remessas já baixadas no sistema.",
+  "chave": "numero_remessa",
+  "fonte": {
+    "sql": "SELECT * FROM reembolsos ORDER BY numero_remessa",
+    "limite": 500
+  },
+  "filtros": [
+    {
+      "campo": "numero_remessa",
+      "operador": "contem",
+      "rotulo": "Remessa"
+    },
+    {
+      "campo": "status",
+      "operador": "igual",
+      "rotulo": "Status"
+    }
+  ],
+  "colunas": [
+    "numero_remessa",
+    "status",
+    "valor_reembolso_cliente",
+    "baixa_em",
+    "baixa_protocolo"
+  ],
+  "formulario": {
+    "tabela": "reembolsos",
+    "campos": [
+      {
+        "campo": "baixa_em",
+        "rotulo": "Data da baixa",
+        "tipo": "data",
+        "obrigatorio": true
+      },
+      {
+        "campo": "baixa_protocolo",
+        "rotulo": "Protocolo",
+        "tipo": "texto",
+        "max": 40
+      },
+      {
+        "campo": "baixa_obs",
+        "rotulo": "Observação",
+        "tipo": "texto_longo",
+        "max": 300
+      }
+    ]
+  }
+}

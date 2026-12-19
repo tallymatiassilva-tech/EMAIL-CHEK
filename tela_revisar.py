@@ -455,7 +455,23 @@ def _tela_detalhe(remessa: str):
         correcoes = _painel_campos(detalhe)
 
     with col_dir:
-        _painel_texto(detalhe)
+        st.markdown("**Documentos originais**")
+        _zoom = st.slider(
+            "Zoom", 0.8, 2.5, 1.0, 0.1,
+            key="zoom_doc_%s" % remessa,
+            help="Aumenta a resolucao da renderizacao. O documento ocupa a "
+                 "largura da coluna; use Baixar para abrir em tamanho real.",
+        )
+        try:
+            from visualizador import mostrar_documentos
+
+            mostrar_documentos(remessa, colunas=1, zoom=_zoom)
+        except Exception as _e:
+            st.error("Visualizador indisponivel: %s" % _e)
+            import traceback
+
+            st.code(traceback.format_exc(), language=None)
+            _painel_texto(detalhe)
 
     st.divider()
     _rodape(detalhe, correcoes)

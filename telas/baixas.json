@@ -1,0 +1,89 @@
+{
+  "id": "baixas",
+  "titulo": "Baixas e correcoes",
+  "icone": "✅",
+  "ordem": 30,
+  "descricao": "Consulta por remessa, correcao de campos e baixa no sistema.",
+  "chave": "numero_remessa",
+  "fonte": {
+    "sql": "SELECT * FROM vw_reembolsos ORDER BY numero_remessa",
+    "limite": 1000
+  },
+  "filtros": [
+    {
+      "campo": "numero_remessa",
+      "operador": "contem",
+      "rotulo": "Remessa"
+    },
+    {
+      "campo": "status",
+      "operador": "igual",
+      "rotulo": "Status"
+    },
+    {
+      "campo": "baixa",
+      "operador": "igual",
+      "rotulo": "Baixa"
+    }
+  ],
+  "colunas": [
+    "numero_remessa",
+    "status",
+    "formato_guia",
+    "score",
+    "valor_reembolso_cliente",
+    "data_vencimento",
+    "motivo_incompleta",
+    "baixa_em",
+    "baixa_protocolo",
+    "baixa_obs"
+  ],
+  "formulario": {
+    "tabela": "reembolsos",
+    "campos": [
+      {
+        "campo": "status",
+        "rotulo": "Status",
+        "tipo": "selecao",
+        "opcoes": [
+          "OK",
+          "REVISAR",
+          "INCOMPLETA"
+        ],
+        "ajuda": "Resultado da conferencia da remessa."
+      },
+      {
+        "campo": "valor_reembolso_cliente",
+        "rotulo": "Valor do reembolso",
+        "tipo": "numero",
+        "ajuda": "Aceita 28,47 e 28.47."
+      },
+      {
+        "campo": "motivo_incompleta",
+        "rotulo": "O que falta",
+        "tipo": "texto_longo",
+        "max": 300
+      },
+      {
+        "campo": "baixa_em",
+        "rotulo": "Data da baixa",
+        "tipo": "texto",
+        "regex": "^(\\d{2}/\\d{2}/\\d{4}|\\d{4}-\\d{2}-\\d{2})$",
+        "ajuda": "DD/MM/AAAA. Deixe em branco para desfazer a baixa."
+      },
+      {
+        "campo": "baixa_protocolo",
+        "rotulo": "Protocolo",
+        "tipo": "texto",
+        "max": 40,
+        "ajuda": "Numero do lancamento no sistema."
+      },
+      {
+        "campo": "baixa_obs",
+        "rotulo": "Observacao",
+        "tipo": "texto_longo",
+        "max": 300
+      }
+    ]
+  }
+}
